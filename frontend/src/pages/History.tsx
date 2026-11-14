@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   Flame,
   History as HistoryIcon,
   Layers,
@@ -33,7 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import PageHeader from "@/components/PageHeader";
-import { apiDelete } from "@/lib/api";
+import { apiDelete, apiDownload } from "@/lib/api";
 import { useCalendar, useConsistencyStats, useHistoryList, useSplitHistory } from "@/lib/hooks";
 import type {
   CalendarDay,
@@ -598,6 +599,24 @@ function ListTab() {
     onError: () => toast.error("Couldn't delete workout"),
   });
 
+  const downloadWeekly = async () => {
+    try {
+      await apiDownload("/history/export/weekly", "ironcore-weekly-track.pdf");
+      toast.success("Weekly PDF downloaded");
+    } catch {
+      toast.error("Couldn't download the weekly tracker");
+    }
+  };
+
+  const downloadWorkout = async (workout: WorkoutSummary) => {
+    try {
+      await apiDownload(`/history/export/workouts/${workout.id}`, `ironcore-workout-${workout.date}.pdf`);
+      toast.success("Workout PDF downloaded");
+    } catch {
+      toast.error("Couldn't download workout details");
+    }
+  };
+
   const grouped = useMemo(() => {
     const rows = (list.isError ? [] : list.data ?? []).filter(
       (w) => (!from || w.date >= from) && (!to || w.date <= to),
@@ -614,6 +633,9 @@ function ListTab() {
     <div>
       {/* Date range filter */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Button variant="outline" size="sm" onClick={() => void downloadWeekly()} data-testid="history-download-weekly">
+          <Download className="size-3.5" /> Weekly PDF
+        </Button>
         <Input
           type="date"
           value={from}
@@ -686,6 +708,16 @@ function ListTab() {
                         <Pencil className="size-3.5" />
                         <span className="hidden sm:inline">Edit</span>
                       </Link>
+                      <Button
+                        variant="ghost"
+                        className="h-9 gap-1.5 px-2.5 text-xs sm:h-10 sm:px-3"
+                        onClick={() => void downloadWorkout(w)}
+                        aria-label="Download workout details"
+                        data-testid={`history-download-${w.id}`}
+                      >
+                        <Download className="size-3.5" />
+                        <span className="hidden sm:inline">PDF</span>
+                      </Button>
                       <Button
                         variant="ghost"
                         className="h-9 gap-1.5 px-2.5 text-xs hover:text-crimson sm:h-10 sm:px-3"

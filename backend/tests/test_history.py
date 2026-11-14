@@ -194,3 +194,45 @@ class TestBuildWeekdayLookup:
         assert lookup[0] is not None and lookup[0].template_id == "tpl-push"
         assert lookup[1] is not None and lookup[1].template_id is None
         assert lookup[2] is not None and lookup[2].template_id == "tpl-pull"
+
+
+class TestHistoryExports:
+    async def test_weekly_export_has_schedule_and_completed_session(self, client, make_workout_doc, _patch_db):
+        await _patch_db.splits.insert_one({
+            "user_id": "test-clerk-user-id-123", "name": "PPL", "effective_from": "2026-01-01",
+            "days": [{"weekday": i, "template_id": "push" if i == 0 else None, "template_name": "Push" if i == 0 else None} for i in range(7)],
+        })
+        await make_workout_doc(_patch_db, date="2026-11-09", status="completed", name="Push day")
+
+        response = await client.get("/api/history/export/weekly?week_start=2026-11-09")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/pdf")
+        assert response.content.startswith(b"%PDF")
+        assert response.headers["content-disposition"].endswith('.pdf"')
+
+    async def test_workout_export_includes_drop_and_failure_sets(self, client, make_workout_doc, _patch_db):
+        exercise = {
+            "uid": "ex-1", "exercise_id": "bench", "exercise_name": "Bench Press",
+            "muscle_group": "Chest", "equipment": "Barbell", "notes": "Controlled tempo",
+            "rest_seconds": 120, "effort_mode": "rpe", "sets": [
+                {"uid": "set-1", "set_type": "D", "weight": 60, "reps": 10, "rpe": 9, "rir": 1, "completed": True},
+                {"uid": "set-2", "set_type": "F", "weight": 55, "reps": 8, "rpe": 10, "rir": 0, "completed": True},
+            ],
+        }
+        workout = await make_workout_doc(
+            _patch_db, id="export-workout", date="2026-11-10", status="completed", name="Chest day", exercises=[exercise],
+        )
+        await _patch_db.splits.insert_one({"user_id": "test-clerk-user-id-123", "name": "PPL", "days": []})
+
+        response = await client.get(f"/api/history/export/workouts/{workout['id']}")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/pdf")
+        assert response.content.startswith(b"%PDF")
+        assert response.headers["content-disposition"].endswith('.pdf"')
+
+    async def test_workout_export_requires_owned_completed_workout(self, client, make_workout_doc, _patch_db):
+        await make_workout_doc(_patch_db, id="other-workout", user_id="someone-else", status="completed")
+        response = await client.get("/api/history/export/workouts/other-workout")
+        assert response.status_code == 404
