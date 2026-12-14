@@ -12,20 +12,35 @@ Performance notes
   Split history and current split are fetched in parallel.
 
 • /history/splits:  Thin metadata only; no exercise data loaded.
+
+RISK-06 fix
+───────────
+The original _split_for_date cache compared a list object to a string with
+`if split_days is not _cached_split_iso`, which always evaluates True (a list
+is never `is` a str), so the lookup dict was rebuilt on every loop iteration.
+Fixed: the cache key is now `id(split_days)` — the CPython object identity of
+the list returned by _split_for_date.  Consecutive calendar days that resolve
+to the same split config object get a single lookup dict build.
 """
 from __future__ import annotations
 
 import asyncio
 import calendar as _cal
-import os
+import io
 from collections import defaultdict
 from datetime import date, timedelta
-from zoneinfo import ZoneInfo
+from html import escape
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from lib.auth import current_user
-from lib.dates import today_iso
+from lib.dates import get_app_tz, today_iso
 from lib.db import db
 from lib.training import completed_set_count, duration_min, workout_volume
 from models.history import (
@@ -39,8 +54,6 @@ from models.history import (
 from models.workout import Workout
 
 router = APIRouter(prefix="/history", tags=["history"])
-
-TZ = ZoneInfo(os.getenv("APP_TZ", "UTC"))
 
 # ─── Minimal projections ──────────────────────────────────────────────────────
 
@@ -186,6 +199,87 @@ def _build_weekday_lookup(
     return lookup
 
 
+def _split_name_for_date(
+    history: list[SplitHistoryRecord],
+    d_iso: str,
+    current_name: str,
+) -> str:
+    """Return the named split active on a date (not just its day config)."""
+    for rec in reversed(history):
+        if rec.effective_from <= d_iso and (rec.effective_to is None or d_iso < rec.effective_to):
+            return rec.split_name
+    return current_name
+
+
+_PDF_STYLES = getSampleStyleSheet()
+_PDF_STYLES.add(ParagraphStyle(
+    name="ReportTitle", parent=_PDF_STYLES["Title"], fontName="Helvetica-Bold",
+    fontSize=22, leading=26, textColor=colors.HexColor("#14213D"), spaceAfter=4,
+))
+_PDF_STYLES.add(ParagraphStyle(
+    name="ReportSubtitle", parent=_PDF_STYLES["Normal"], fontSize=9, leading=12,
+    textColor=colors.HexColor("#64748B"), spaceAfter=14,
+))
+_PDF_STYLES.add(ParagraphStyle(
+    name="ReportSection", parent=_PDF_STYLES["Heading2"], fontName="Helvetica-Bold",
+    fontSize=12, leading=15, textColor=colors.HexColor("#14213D"), spaceBefore=12, spaceAfter=6,
+))
+_PDF_STYLES.add(ParagraphStyle(
+    name="TableCell", parent=_PDF_STYLES["Normal"], fontSize=7.5, leading=9,
+))
+_PDF_STYLES.add(ParagraphStyle(
+    name="TableHead", parent=_PDF_STYLES["Normal"], fontName="Helvetica-Bold",
+    fontSize=7.5, leading=9, textColor=colors.white, alignment=TA_CENTER,
+))
+
+
+def _p(value: object, style: str = "TableCell") -> Paragraph:
+    """Escape user-entered text before placing it in ReportLab markup."""
+    return Paragraph(escape(str(value if value is not None else "")), _PDF_STYLES[style])
+
+
+def _report_table(rows: list[list[object]], widths: list[float]) -> Table:
+    data = [[_p(value, "TableHead" if row_index == 0 else "TableCell") for value in row] for row_index, row in enumerate(rows)]
+    table = Table(data, colWidths=widths, repeatRows=1, hAlign="LEFT")
+    table.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#14213D")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+    ]))
+    return table
+
+
+def _pdf_response(story: list[object], filename: str, *, pagesize=A4) -> Response:
+    output = io.BytesIO()
+    document = SimpleDocTemplate(
+        output, pagesize=pagesize, leftMargin=14 * mm, rightMargin=14 * mm,
+        topMargin=14 * mm, bottomMargin=14 * mm,
+        title="IronCore Workout Report", author="IronCore",
+    )
+    document.build(story)
+    return Response(
+        content=output.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+async def _current_split_context(user_id: str) -> tuple[str, list[SplitHistoryDay]]:
+    doc = await db.splits.find_one({"user_id": user_id}, {"_id": 0})
+    if not doc:
+        return "No split", []
+    return (
+        doc.get("name", "My Split"),
+        [SplitHistoryDay(**day) for day in doc.get("days", [])],
+    )
+
+
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 @router.get("/stats", response_model=ConsistencyStats)
@@ -227,8 +321,8 @@ async def consistency_stats(user: dict = Depends(current_user)):
 
     current_streak, longest_streak = _compute_streaks(unique_days, today)
 
-    # Pre-build split weekday lookups keyed by effective_from for O(1) day lookup
-    # Build scheduled day lists by walking calendar days
+    # Walk every calendar day from the first workout up to (but not including)
+    # today, checking whether a workout was scheduled and completed.
     workout_days_set = set(unique_days)
     first_date = date.fromisoformat(unique_days[0])
 
@@ -236,22 +330,23 @@ async def consistency_stats(user: dict = Depends(current_user)):
     week_scheduled: list[str] = []
     month_scheduled: list[str] = []
 
-    # Cache the split lookup for the most-recently seen split to avoid repeated
-    # _split_for_date traversals on consecutive days in the same period.
-    _cached_split_iso: str | None = None
+    # RISK-06 fix: cache the lookup dict keyed by the CPython object identity
+    # of the split_days list returned by _split_for_date.  On consecutive days
+    # within the same split period, _split_for_date returns the SAME list
+    # object, so id() is stable and we avoid rebuilding the dict every day.
+    _cached_split_id: int | None = None
     _cached_lookup: dict[int, SplitHistoryDay | None] = {}
 
     cursor = first_date
-    today_iso_str = today.isoformat()
     while cursor < today:
         c_iso = cursor.isoformat()
         split_days = _split_for_date(split_history, c_iso, current_split_days)
 
-        # Rebuild the lookup only when the active split might have changed.
-        # Simple heuristic: re-build whenever the split days reference differs.
-        if split_days is not _cached_split_iso:  # type: ignore[comparison-overlap]
+        # Rebuild lookup only when the split config object identity changes.
+        split_id = id(split_days)
+        if split_id != _cached_split_id:
             _cached_lookup = _build_weekday_lookup(split_days)
-            _cached_split_iso = split_days  # type: ignore[assignment]
+            _cached_split_id = split_id
 
         entry = _cached_lookup.get(cursor.weekday())
         if entry and entry.template_id:
@@ -367,3 +462,119 @@ async def calendar_view(
 @router.get("/splits", response_model=list[SplitHistoryRecord])
 async def get_split_history(user: dict = Depends(current_user)):
     return await _get_split_history(user["id"])
+
+
+@router.get("/export/weekly")
+async def export_weekly_track(
+    week_start: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    user: dict = Depends(current_user),
+):
+    """Download a seven-day schedule and completed-session tracking CSV."""
+    try:
+        start = date.fromisoformat(week_start) if week_start else date.fromisoformat(today_iso())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="week_start must be a valid YYYY-MM-DD date") from exc
+    if start.weekday() != 0:
+        start -= timedelta(days=start.weekday())
+    end = start + timedelta(days=6)
+    start_iso, end_iso = start.isoformat(), end.isoformat()
+
+    workouts, history, current = await asyncio.gather(
+        db.workouts.find(
+            {"user_id": user["id"], "status": "completed", "date": {"$gte": start_iso, "$lte": end_iso}},
+            {"_id": 0},
+        ).sort("date", 1).to_list(500),
+        _get_split_history(user["id"]),
+        _current_split_context(user["id"]),
+    )
+    current_name, current_days = current
+    by_date: dict[str, list[Workout]] = defaultdict(list)
+    for doc in workouts:
+        by_date[doc["date"]].append(Workout(**doc))
+
+    rows: list[list[object]] = [[
+        "Date", "Day", "Split Name", "Scheduled Template", "Workout", "Status",
+        "Exercises", "Completed Sets", "Volume (kg)", "Duration (min)",
+    ]]
+    for offset in range(7):
+        day = start + timedelta(days=offset)
+        day_iso = day.isoformat()
+        split_days = _split_for_date(history, day_iso, current_days)
+        scheduled = _build_weekday_lookup(split_days).get(day.weekday())
+        scheduled_name = scheduled.template_name if scheduled and scheduled.template_id else "Rest"
+        sessions = by_date.get(day_iso, [])
+        if not sessions:
+            rows.append([day_iso, day.strftime("%A"), _split_name_for_date(history, day_iso, current_name), scheduled_name, "", "Not logged", 0, 0, 0, ""])
+        for workout in sessions:
+            rows.append([
+                day_iso, day.strftime("%A"), _split_name_for_date(history, day_iso, current_name),
+                scheduled_name, workout.name, "Completed", len(workout.exercises),
+                completed_set_count(workout), round(workout_volume(workout), 1), duration_min(workout) or "",
+            ])
+    completed = sum(len(sessions) for sessions in by_date.values())
+    total_volume = sum(workout_volume(workout) for sessions in by_date.values() for workout in sessions)
+    story = [
+        Paragraph("IronCore · Weekly Training Track", _PDF_STYLES["ReportTitle"]),
+        Paragraph(f"Week of {start.strftime('%d %B %Y')} to {end.strftime('%d %B %Y')}", _PDF_STYLES["ReportSubtitle"]),
+        _report_table(
+            [["Completed sessions", "Total volume", "Week range"], [completed, f"{total_volume:,.1f} kg", f"{start_iso} → {end_iso}"]],
+            [56 * mm, 56 * mm, 110 * mm],
+        ),
+        Spacer(1, 8 * mm),
+        Paragraph("Daily schedule and training log", _PDF_STYLES["ReportSection"]),
+        _report_table(rows, [23 * mm, 20 * mm, 30 * mm, 38 * mm, 38 * mm, 22 * mm, 17 * mm, 21 * mm, 22 * mm, 23 * mm]),
+    ]
+    return _pdf_response(story, f"ironcore-weekly-track-{start_iso}.pdf", pagesize=landscape(A4))
+
+
+@router.get("/export/workouts/{id}")
+async def export_workout_detail(id: str, user: dict = Depends(current_user)):
+    """Download every recorded set for one completed workout as a CSV."""
+    doc = await db.workouts.find_one(
+        {"id": id, "user_id": user["id"], "status": "completed"}, {"_id": 0},
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Completed workout not found")
+    workout = Workout(**doc)
+    history, current = await asyncio.gather(
+        _get_split_history(user["id"]), _current_split_context(user["id"]),
+    )
+    current_name, _ = current
+    split_name = _split_name_for_date(history, workout.date, current_name)
+    story: list[object] = [
+        Paragraph("IronCore · Workout Detail", _PDF_STYLES["ReportTitle"]),
+        Paragraph(f"{workout.date} · {split_name}", _PDF_STYLES["ReportSubtitle"]),
+        _report_table([
+            ["Workout", "Status", "Duration", "Total volume", "Completed sets"],
+            [workout.name, "Completed", f"{duration_min(workout) or 0} min", f"{workout_volume(workout):,.1f} kg", completed_set_count(workout)],
+        ], [42 * mm, 28 * mm, 27 * mm, 35 * mm, 35 * mm]),
+    ]
+    if workout.notes:
+        story.extend([
+            Paragraph("Workout notes", _PDF_STYLES["ReportSection"]),
+            Paragraph(escape(workout.notes), _PDF_STYLES["BodyText"]),
+        ])
+    type_names = {"W": "Warm-up", "N": "Normal", "D": "Drop set", "F": "Failure"}
+    for exercise in workout.exercises:
+        story.append(Paragraph(exercise.exercise_name, _PDF_STYLES["ReportSection"]))
+        info = f"{exercise.muscle_group} · {exercise.equipment or 'No equipment'} · Rest {exercise.rest_seconds}s"
+        if exercise.notes:
+            info += f" · {exercise.notes}"
+        story.append(Paragraph(escape(info), _PDF_STYLES["ReportSubtitle"]))
+        if exercise.exercise_config:
+            story.append(Paragraph(escape(f"Exercise configuration: {exercise.exercise_config}"), _PDF_STYLES["ReportSubtitle"]))
+        rows: list[list[object]] = [[
+            "Set", "Type", "Done", "Weight (kg)", "Reps", "Duration (s)", "RPE", "RIR", "Weight note", "Loading details",
+        ]]
+        for index, workout_set in enumerate(exercise.sets, start=1):
+            rows.append([
+                index, type_names[workout_set.set_type], "Yes" if workout_set.completed else "No",
+                workout_set.weight if workout_set.weight is not None else "",
+                workout_set.reps if workout_set.reps is not None else "",
+                workout_set.duration_seconds if workout_set.duration_seconds is not None else "",
+                workout_set.rpe if workout_set.rpe is not None else "",
+                workout_set.rir if workout_set.rir is not None else "",
+                workout_set.weight_note or "", str(workout_set.loading_inputs or exercise.exercise_config or ""),
+            ])
+        story.append(_report_table(rows, [10 * mm, 22 * mm, 12 * mm, 19 * mm, 13 * mm, 20 * mm, 11 * mm, 11 * mm, 22 * mm, 30 * mm]))
+    return _pdf_response(story, f"ironcore-workout-{workout.date}-{workout.id}.pdf")

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@clerk/react";
 import { toast } from "sonner";
 import {
   CloudOff, CloudUpload, Check, AlertTriangle, MoreHorizontal, Plus, Save, Trash2, Trophy, Flag, History as HistoryIcon,
@@ -13,7 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import ExerciseCard from "@/components/ExerciseCard";
 import ExercisePicker from "@/components/ExercisePicker";
 import RestTimer from "@/components/RestTimer";
-import { apiDelete, apiGet, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPost, ApiError } from "@/lib/api";
 import type { FinishResult, PreviousSets, Template, TemplateIn, Workout, WorkoutExercise } from "@/lib/types";
 import { clearLocalDraft, useAutosaveWorkout, type SyncState } from "@/lib/useAutosaveWorkout";
 import { useRestTimer } from "@/lib/useRestTimer";
@@ -26,6 +27,7 @@ const SYNC_META: Record<SyncState, { label: string; icon: typeof Check; cls: str
   saving: { label: "Saving…", icon: CloudUpload, cls: "text-cyan-focus border-cyan-focus/40" },
   offline: { label: "Offline · stored locally", icon: CloudOff, cls: "text-amber-warn border-amber-warn/50" },
   error: { label: "Retrying…", icon: AlertTriangle, cls: "text-crimson border-crimson/50" },
+  conflict: { label: "Conflict — reload", icon: AlertTriangle, cls: "text-amber-warn border-amber-warn/70" },
 };
 
 function Elapsed({ since }: { since: string }) {
@@ -40,7 +42,8 @@ function Elapsed({ since }: { since: string }) {
 export default function WorkoutEditor({ initial }: { initial: Workout }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { draft, update, sync, restored, flush } = useAutosaveWorkout(initial);
+  const { userId } = useAuth();
+  const { draft, update, sync, restored, flush, getLatest } = useAutosaveWorkout(initial, userId);
   const { rest, start: startRest, adjust, skip } = useRestTimer();
   const isEdit = draft.status === "completed";
 
@@ -80,21 +83,44 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
   };
 
   const finishM = useMutation({
-    mutationFn: () => apiPost<FinishResult>(`/workouts/${draft.id}/finish`, toUpdate(draft)),
+    mutationFn: async () => {
+      // Flush any pending autosave first so the server has the latest revision.
+      // This also ensures draftRef.current has the revision the server just assigned.
+      const flushResult = await flush();
+      if (flushResult === "conflict") {
+        throw new ApiError(409, "This workout was updated elsewhere. Reload to sync before finishing.");
+      }
+      if (flushResult === "offline") {
+        throw new ApiError(0, "You're offline — your workout is saved locally. Reconnect first.");
+      }
+      // Use getLatest() not `draft` — draftRef.current has the correct revision
+      // updated by the successful autosave flush above, while `draft` (React state)
+      // may still hold the stale revision=0 from before the last autosave completed.
+      const latest = getLatest();
+      return apiPost<FinishResult>(`/workouts/${latest.id}/finish`, toUpdate(latest));
+    },
     onSuccess: (r) => {
-      clearLocalDraft(draft.id);
+      clearLocalDraft(draft.id, userId);
       skip();
       setFinishOpen(false);
       setResult(r);
       invalidateAll();
     },
-    onError: () => toast.error("Couldn't finish — your workout is saved locally. Try again when online."),
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 409) {
+        toast.error("Workout updated elsewhere — reload to sync before finishing.", { duration: 6000 });
+      } else if (err instanceof ApiError && err.status === 0) {
+        toast.error("You're offline. Reconnect and try again — your sets are saved locally.");
+      } else {
+        toast.error("Couldn't finish — your workout is saved locally. Try again when online.");
+      }
+    },
   });
 
   const discardM = useMutation({
     mutationFn: () => apiDelete<void>(`/workouts/${draft.id}`),
     onSuccess: () => {
-      clearLocalDraft(draft.id);
+      clearLocalDraft(draft.id, userId);
       skip();
       invalidateAll();
       qc.setQueryData(["workout", "active"], null);
@@ -138,7 +164,7 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
     await flush();
     invalidateAll();
     qc.invalidateQueries({ queryKey: ["workout", draft.id] });
-    clearLocalDraft(draft.id);
+    clearLocalDraft(draft.id, userId);
     toast.success("Workout updated");
     navigate("/history");
   };
@@ -248,6 +274,31 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
         </div>
       )}
 
+      {sync === "conflict" && (
+        <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-warn/70 bg-amber-warn/15 p-3 text-sm" data-testid="conflict-banner">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-warn" />
+          <div className="flex-1">
+            <p className="font-semibold text-amber-warn">This workout was updated elsewhere</p>
+            <p className="mt-0.5 text-muted-foreground">
+              Your local changes conflict with a newer version on the server.
+              Reload to use the server's version, or your edits are safely stored locally.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              onClick={() => {
+                clearLocalDraft(draft.id, userId);
+                window.location.reload();
+              }}
+              data-testid="conflict-reload-button"
+            >
+              Reload from server
+            </Button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col gap-4">
         {draft.exercises.length === 0 && (
           <div className="rounded-xl border border-dashed border-input p-10 text-center" data-testid="workout-empty-state">
@@ -308,13 +359,28 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
           <DialogHeader>
             <DialogTitle className="font-heading text-xl font-bold">Finish workout?</DialogTitle>
             <DialogDescription>
-              {stats.sets} working sets · {fmtVolume(stats.volume)} kg volume.
-              {stats.total > stats.sets ? " Sets you didn't tick off will be discarded." : ""}
+              {stats.sets > 0
+                ? <>
+                    {stats.sets} working set{stats.sets !== 1 ? "s" : ""} · {fmtVolume(stats.volume)} kg volume.
+                    {stats.total > stats.sets ? " Sets you didn't tick off will be discarded." : ""}
+                  </>
+                : "No sets completed yet. Tick off at least one set before finishing, or discard this session."}
             </DialogDescription>
           </DialogHeader>
+          {stats.sets === 0 && (
+            <p className="rounded-lg border border-amber-warn/30 bg-amber-warn/10 px-4 py-3 text-sm text-amber-warn" data-testid="finish-no-sets-hint">
+              💡 Mark a set as done by tapping the checkmark next to it.
+            </p>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setFinishOpen(false)} data-testid="finish-cancel-button">Keep training</Button>
-            <Button onClick={() => finishM.mutate()} disabled={finishM.isPending} data-testid="finish-confirm-button">
+            <Button variant="outline" onClick={() => setFinishOpen(false)} data-testid="finish-cancel-button">
+              {stats.sets === 0 ? "Go back" : "Keep training"}
+            </Button>
+            <Button
+              onClick={() => finishM.mutate()}
+              disabled={finishM.isPending || stats.sets === 0}
+              data-testid="finish-confirm-button"
+            >
               {finishM.isPending ? "Saving…" : "Finish & save"}
             </Button>
           </DialogFooter>

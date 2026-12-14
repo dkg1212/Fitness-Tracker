@@ -42,9 +42,10 @@ async def put_split(body: SplitIn, user: dict = Depends(current_user)):
         if d.template_id and d.template_id not in templates:
             raise HTTPException(status_code=422, detail=f"Unknown template {d.template_id}")
 
-    # ── Save a split-history snapshot before overwriting ─────────────────────
+    # Archive the interval that is ending before installing the new active split.
     existing = await db.splits.find_one({"user_id": user["id"]}, {"_id": 0})
     today = today_iso()
+
     if existing:
         # Only snapshot if the days config actually changed
         existing_days = sorted(existing.get("days", []), key=lambda x: x["weekday"])
@@ -52,12 +53,20 @@ async def put_split(body: SplitIn, user: dict = Depends(current_user)):
         config_changed = existing_days != new_days
 
         if config_changed:
-            # Close out any open snapshot for this user
+            active_from = existing.get("effective_from", today)
+
+            # Old buggy versions could leave an open history record. It cannot
+            # extend beyond this change, so close it while repairing the normal
+            # active-split interval below.
             await db.split_history.update_many(
-                {"user_id": user["id"], "effective_to": None},
+                {
+                    "user_id": user["id"],
+                    "effective_to": None,
+                    "effective_from": {"$ne": active_from},
+                },
                 {"$set": {"effective_to": today}},
             )
-            # Resolve template names for history
+
             existing_split_days = []
             for ed in sorted(existing.get("days", []), key=lambda x: x["weekday"]):
                 tid = ed.get("template_id")
@@ -70,18 +79,28 @@ async def put_split(body: SplitIn, user: dict = Depends(current_user)):
                     )
                 )
             snapshot = SplitHistoryRecord(
-                effective_from=today,
-                effective_to=None,
+                effective_from=active_from,
+                effective_to=today,
                 split_name=existing.get("name", "My Split"),
                 days=existing_split_days,
             )
-            await db.split_history.insert_one(
-                {**snapshot.model_dump(), "user_id": user["id"]}
-            )
+            # A configuration changed on the day it was first created has no
+            # calendar-day interval to archive. Avoid a zero-length snapshot;
+            # this also keeps A → B → C on one day from creating duplicates.
+            if active_from < today:
+                await db.split_history.update_one(
+                    {"user_id": user["id"], "effective_from": active_from},
+                    {"$set": {**snapshot.model_dump(), "user_id": user["id"]}},
+                    upsert=True,
+                )
 
+    # Save the new active split
     days = [{"weekday": d.weekday, "template_id": d.template_id} for d in sorted(body.days, key=lambda x: x.weekday)]
+    fields = {"name": body.name, "days": days, "user_id": user["id"]}
+    if not existing or config_changed:
+        fields["effective_from"] = today
     await db.splits.update_one(
-        {"user_id": user["id"]}, {"$set": {"name": body.name, "days": days, "user_id": user["id"]}}, upsert=True
+        {"user_id": user["id"]}, {"$set": fields}, upsert=True
     )
     return await load_split(user["id"], templates)
 
