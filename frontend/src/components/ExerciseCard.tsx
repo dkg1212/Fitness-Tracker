@@ -183,11 +183,16 @@ export default function ExerciseCard({
       return;
     }
     if (equipment === "Barbell" || equipment === "Smith Machine" || equipment === "Plate-Loaded Machine") {
+      // The weight field shows "plates/side" — +2.5 means add 2.5 kg per side
+      // (one standard 2.5 kg plate per side = +5 kg total).
+      // Do NOT halve the delta here: the user is adjusting per-side plates,
+      // so the increment they see (+2.5) is the increment applied per side.
       const curSide = s.loading_inputs?.plates_per_side ?? 0;
-      const newSide = Math.max(0, Math.round((curSide + delta / 2) * 10) / 10);
+      const newSide = Math.max(0, Math.round((curSide + delta) * 10) / 10);
       const merged = mergeInputs(ex.exercise_config, { ...s.loading_inputs, plates_per_side: newSide, total_plates: null });
       setAt(si, { loading_inputs: { ...s.loading_inputs, plates_per_side: newSide, total_plates: null }, weight: deriveWeight(merged, equipment) });
     } else {
+      // Dumbbell, Cable, Machine, Kettlebell — direct weight field, plain +/- delta
       const base = s.weight ?? previous?.[si]?.weight ?? 0;
       setAt(si, { weight: Math.max(0, Math.round((base + delta) * 10) / 10) });
     }
