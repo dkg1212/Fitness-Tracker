@@ -194,6 +194,53 @@ export default function ExerciseCard({
   const setAt = (si: number, patch: Partial<WorkoutSet>) =>
     onChange({ ...ex, sets: ex.sets.map((s, i) => (i === si ? { ...s, ...patch } : s)) });
 
+  /**
+   * Build the correct setAt patch when copying a previous set.
+   *
+   * For barbell/smith/plate-loaded: the previous session may have stored
+   * `weight` (total load) but no `loading_inputs.plates_per_side` (older
+   * sessions before per-side tracking was added, or when the user typed
+   * total weight directly). We derive plates_per_side from the stored
+   * total weight so the per-set field actually populates.
+   *
+   * For dumbbell/cable/machine: weight is stored directly in `weight` and
+   * in the matching loading_inputs field — both paths work.
+   */
+  const copyPatch = (prev: WorkoutSet): Partial<WorkoutSet> => {
+    const isBarbell = equipment === "Barbell" || equipment === "Smith Machine" || equipment === "Plate-Loaded Machine";
+    if (isBarbell) {
+      const prevInputs = prev.loading_inputs ?? {};
+      // If plates_per_side is already stored, use it directly
+      let perSide = prevInputs.plates_per_side ?? null;
+      // If not, reverse-derive it from the total weight stored in prev.weight
+      if (perSide === null && prev.weight != null) {
+        const barWeight = ex.exercise_config?.bar_weight ?? (equipment === "Barbell" ? 20 : 0);
+        const totalPlates = prev.weight - barWeight;
+        perSide = totalPlates > 0 ? totalPlates / 2 : 0;
+      }
+      const newInputs = {
+        ...prevInputs,
+        plates_per_side: perSide,
+        total_plates: null, // clear total_plates so plates_per_side wins
+      };
+      return {
+        loading_inputs: newInputs,
+        weight: prev.weight,
+        weight_note: prev.weight_note ?? null,
+        reps: prev.reps,
+        duration_seconds: prev.duration_seconds ?? null,
+      };
+    }
+    // For all other equipment: straightforward copy
+    return {
+      weight: prev.weight,
+      reps: prev.reps,
+      duration_seconds: prev.duration_seconds ?? null,
+      loading_inputs: prev.loading_inputs ?? null,
+      weight_note: prev.weight_note ?? null,
+    };
+  };
+
   const toggleComplete = (si: number) => {
     const s = ex.sets[si];
     if (s.completed) { setAt(si, { completed: false }); return; }
@@ -243,16 +290,34 @@ export default function ExerciseCard({
       return;
     }
     if (equipment === "Barbell" || equipment === "Smith Machine" || equipment === "Plate-Loaded Machine") {
-      // The weight field shows "plates/side" — +2.5 means add 2.5 kg per side
-      // (one standard 2.5 kg plate per side = +5 kg total).
-      // Do NOT halve the delta here: the user is adjusting per-side plates,
-      // so the increment they see (+2.5) is the increment applied per side.
+      // Field shows plates/side — delta is per side
       const curSide = s.loading_inputs?.plates_per_side ?? 0;
       const newSide = Math.max(0, Math.round((curSide + delta) * 10) / 10);
       const merged = mergeInputs(ex.exercise_config, { ...s.loading_inputs, plates_per_side: newSide, total_plates: null });
-      setAt(si, { loading_inputs: { ...s.loading_inputs, plates_per_side: newSide, total_plates: null }, weight: deriveWeight(merged, equipment) });
+      setAt(si, {
+        loading_inputs: { ...s.loading_inputs, plates_per_side: newSide, total_plates: null },
+        weight: deriveWeight(merged, equipment),
+      });
+    } else if (equipment === "Dumbbell" || equipment === "Kettlebell") {
+      // Field shows per-dumbbell weight — stored in loading_inputs.per_dumbbell AND weight
+      const cur = s.loading_inputs?.per_dumbbell ?? s.weight ?? previous?.[si]?.weight ?? 0;
+      const next = Math.max(0, Math.round((cur + delta) * 10) / 10);
+      setAt(si, {
+        loading_inputs: { ...s.loading_inputs, per_dumbbell: next },
+        weight: next,
+        weight_note: weightNoteFor(equipment) || null,
+      });
+    } else if (equipment === "Cable" || equipment === "Machine") {
+      // Field shows stack weight — stored in loading_inputs.stack_weight AND weight
+      const cur = s.loading_inputs?.stack_weight ?? s.weight ?? previous?.[si]?.weight ?? 0;
+      const next = Math.max(0, Math.round((cur + delta) * 10) / 10);
+      setAt(si, {
+        loading_inputs: { ...s.loading_inputs, stack_weight: next },
+        weight: next,
+        weight_note: weightNoteFor(equipment) || null,
+      });
     } else {
-      // Dumbbell, Cable, Machine, Kettlebell — direct weight field, plain +/- delta
+      // Bodyweight added/assisted, Resistance Band, fallback
       const base = s.weight ?? previous?.[si]?.weight ?? 0;
       setAt(si, { weight: Math.max(0, Math.round((base + delta) * 10) / 10) });
     }
@@ -262,6 +327,20 @@ export default function ExerciseCard({
     const base = ex.sets[si].reps ?? previous?.[si]?.reps ?? 0;
     setAt(si, { reps: Math.max(0, base + delta) });
   };
+
+  /**
+   * Return the weight step increments shown in the stepper row.
+   * Differs by equipment so the most common gym increments are one tap:
+   *   Barbell / Smith / Plate-Loaded → ±2.5 kg per side (one plate each side)
+   *   Dumbbell / Kettlebell          → ±2.5 kg (standard dumbbell rack jump)
+   *   Cable / Machine                → ±5 kg (typical pin-stack step)
+   *   Bodyweight weighted/assisted   → ±2.5 kg added/assisted weight
+   *   Everything else                → ±2.5 kg
+   */
+  const weightSteps: [number, number] = (() => {
+    if (equipment === "Cable" || equipment === "Machine") return [5, 10];
+    return [2.5, 5];
+  })();
 
   /**
    * Copy all working sets from the previous session into the current sets.
@@ -282,27 +361,15 @@ export default function ExerciseCard({
       const p = prevWorking[prevIdx];
       prevIdx++;
       if (!p) return s;
-      return {
-        ...s,
-        weight: p.weight,
-        reps: p.reps,
-        duration_seconds: p.duration_seconds ?? null,
-        loading_inputs: p.loading_inputs ?? null,
-        weight_note: p.weight_note ?? null,
-        // Don't mark as completed — user still needs to do the set
-      };
+      return { ...s, ...copyPatch(p), completed: false };
     });
     // If previous had MORE working sets than current, add the extras
     while (prevIdx < prevWorking.length) {
       const p = prevWorking[prevIdx++];
       updatedSets.push({
-        ...ex.sets[ex.sets.length - 1], // inherit structure from last set
-        uid: Math.random().toString(36).slice(2), // temp uid, hook will update
-        weight: p.weight,
-        reps: p.reps,
-        duration_seconds: p.duration_seconds ?? null,
-        loading_inputs: p.loading_inputs ?? null,
-        weight_note: p.weight_note ?? null,
+        ...ex.sets[ex.sets.length - 1],
+        uid: Math.random().toString(36).slice(2),
+        ...copyPatch(p),
         completed: false,
       });
     }
@@ -477,12 +544,7 @@ export default function ExerciseCard({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setAt(si, {
-                      weight: prev.weight, reps: prev.reps,
-                      duration_seconds: prev.duration_seconds ?? null,
-                      loading_inputs: prev.loading_inputs ?? null,
-                      weight_note: prev.weight_note ?? null,
-                    })}
+                    onClick={() => setAt(si, copyPatch(prev))}
                     className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-surface/60 px-2.5 py-1 font-mono text-xs font-semibold text-foreground transition-colors hover:border-volt/50 active:scale-95"
                     data-testid={`set-row-copy-prev-${id}`}
                   >
@@ -533,12 +595,7 @@ export default function ExerciseCard({
                 <button
                   type="button"
                   disabled={!prev}
-                  onClick={() => prev && setAt(si, {
-                    weight: prev.weight, reps: prev.reps,
-                    duration_seconds: prev.duration_seconds ?? null,
-                    loading_inputs: prev.loading_inputs ?? null,
-                    weight_note: prev.weight_note ?? null,
-                  })}
+                  onClick={() => prev && setAt(si, copyPatch(prev))}
                   data-testid={`set-row-previous-${id}`}
                   className="hidden h-11 truncate rounded-xl text-left font-mono text-xs text-muted-foreground transition-colors enabled:hover:text-foreground sm:block"
                   title="Tap to copy"
@@ -646,10 +703,10 @@ export default function ExerciseCard({
                     ))
                   ) : (
                     [
-                      { label: "−2.5",  action: () => stepWeight(si, -2.5) },
-                      { label: "+2.5",  action: () => stepWeight(si,  2.5) },
-                      { label: "−1 rep",action: () => stepReps(si, -1) },
-                      { label: "+1 rep",action: () => stepReps(si,  1) },
+                      { label: `−${weightSteps[0]}`, action: () => stepWeight(si, -weightSteps[0]) },
+                      { label: `+${weightSteps[0]}`, action: () => stepWeight(si,  weightSteps[0]) },
+                      { label: "−1 rep", action: () => stepReps(si, -1) },
+                      { label: "+1 rep", action: () => stepReps(si,  1) },
                     ].map(({ label, action }) => (
                       <button key={label} type="button" onClick={action}
                         className="h-11 rounded-xl border border-border/70 bg-background/40 font-mono text-xs font-semibold text-muted-foreground transition-colors hover:border-volt/60 hover:text-foreground active:scale-95 active:bg-surface-active"
