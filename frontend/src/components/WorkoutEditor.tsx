@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@clerk/react";
 import { toast } from "sonner";
 import {
-  CloudOff, CloudUpload, Check, AlertTriangle, MoreHorizontal, Plus, Save, Trash2, Trophy, Flag, History as HistoryIcon, Bell, X,
+  CloudOff, CloudUpload, Check, AlertTriangle, MoreHorizontal, Plus, Save,
+  Trash2, Trophy, Flag, History as HistoryIcon, Bell, X, Layers, ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,12 +15,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import ExerciseCard from "@/components/ExerciseCard";
 import ExercisePicker from "@/components/ExercisePicker";
 import RestTimer from "@/components/RestTimer";
-import { apiDelete, apiGet, apiPost, ApiError } from "@/lib/api";
+import { apiDelete, apiGet, apiPost, apiPut, ApiError } from "@/lib/api";
 import type { FinishResult, PreviousSets, Template, TemplateIn, Workout, WorkoutExercise } from "@/lib/types";
 import { clearLocalDraft, useAutosaveWorkout, type SyncState } from "@/lib/useAutosaveWorkout";
 import { useRestTimer } from "@/lib/useRestTimer";
 import { useWorkoutReminder } from "@/lib/useWorkoutReminder";
-import { draftStats, fmtClock, fmtKg, fmtVolume, newWorkoutExercise, toUpdate } from "@/lib/workout";
+import { draftStats, fmtClock, fmtKg, fmtVolume, newWorkoutExercise, toUpdate, MUSCLE_COLORS } from "@/lib/workout";
 import { cn } from "@/lib/utils";
 
 const SYNC_META: Record<SyncState, { label: string; icon: typeof Check; cls: string }> = {
@@ -40,6 +41,51 @@ function Elapsed({ since }: { since: string }) {
   return <>{fmtClock((now - new Date(since).getTime()) / 1000)}</>;
 }
 
+// ── Template diff helper ──────────────────────────────────────────────────────
+/**
+ * Compare a finished workout's exercises against the template it came from.
+ * Returns the exercises that were ADDED during the workout (not in the template).
+ * We only suggest additions — not removals — to avoid accidentally trimming
+ * exercises the user intentionally skipped today.
+ */
+interface TemplateDiff {
+  templateId: string;
+  templateName: string;
+  added: WorkoutExercise[];   // in workout but not in template
+  removed: string[];           // in template but not in workout (names only, for display)
+  reordered: boolean;          // order changed
+}
+
+function computeTemplateDiff(
+  workout: Workout,
+  template: Template,
+): TemplateDiff | null {
+  const tplIds = new Set(template.exercises.map((e) => e.exercise_id));
+  const wkIds = workout.exercises.map((e) => e.exercise_id);
+
+  const added = workout.exercises.filter((e) => !tplIds.has(e.exercise_id));
+  const removedNames = template.exercises
+    .filter((e) => !wkIds.includes(e.exercise_id))
+    .map((e) => e.exercise_name);
+
+  // Check order change (only matters if no additions/removals mask it)
+  const commonWk = wkIds.filter((id) => tplIds.has(id));
+  const commonTpl = template.exercises
+    .map((e) => e.exercise_id)
+    .filter((id) => wkIds.includes(id));
+  const reordered = commonWk.join(",") !== commonTpl.join(",");
+
+  if (added.length === 0 && removedNames.length === 0 && !reordered) return null;
+
+  return {
+    templateId: template.id,
+    templateName: template.name,
+    added,
+    removed: removedNames,
+    reordered,
+  };
+}
+
 export default function WorkoutEditor({ initial }: { initial: Workout }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -58,6 +104,16 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
   const [templateOpen, setTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
   const [result, setResult] = useState<FinishResult | null>(null);
+  const [templateDiff, setTemplateDiff] = useState<TemplateDiff | null>(null);
+
+  // Fetch the source template so we can diff against it after finishing.
+  // Only fetch if this workout was started from a template.
+  const sourceTemplateQ = useQuery({
+    queryKey: ["template", draft.template_id],
+    queryFn: () => apiGet<Template>(`/templates/${draft.template_id}`),
+    enabled: !!draft.template_id && !isEdit,
+    staleTime: 5 * 60_000,
+  });
 
   const ids = useMemo(() => [...new Set(draft.exercises.map((e) => e.exercise_id))].sort().join(","), [draft.exercises]);
   const prevQ = useQuery({
@@ -110,6 +166,12 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
       setFinishOpen(false);
       setResult(r);
       invalidateAll();
+      // Compute template diff — did the user add/remove exercises vs their template?
+      const srcTemplate = sourceTemplateQ.data;
+      if (srcTemplate && r.workout.template_id === srcTemplate.id) {
+        const diff = computeTemplateDiff(r.workout, srcTemplate);
+        setTemplateDiff(diff);
+      }
     },
     onError: (err) => {
       if (err instanceof ApiError && err.status === 409) {
@@ -176,9 +238,24 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
 
   const closeResult = () => {
     setResult(null);
+    setTemplateDiff(null);
     navigate("/history");
     qc.setQueryData(["workout", "active"], null);
   };
+
+  // Update the source template to match what was done in this workout.
+  const updateTemplateM = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: TemplateIn }) =>
+      apiPut<Template>(`/templates/${id}`, body),
+    onSuccess: (t) => {
+      qc.invalidateQueries({ queryKey: ["templates"] });
+      qc.invalidateQueries({ queryKey: ["split"] });
+      qc.invalidateQueries({ queryKey: ["today"] });
+      setTemplateDiff(null);
+      toast.success(`"${t.name}" template updated`);
+    },
+    onError: () => toast.error("Couldn't update template"),
+  });
 
   const meta = SYNC_META[sync];
   const SyncIcon = meta.icon;
@@ -440,6 +517,7 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
           </DialogHeader>
           {result && (
             <div className="space-y-4">
+              {/* Stats row */}
               <div className="grid grid-cols-3 gap-2 text-center">
                 {[
                   ["Duration", `${result.duration_min} min`, "result-duration"],
@@ -452,11 +530,18 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
                   </div>
                 ))}
               </div>
+
+              {/* PRs */}
               {result.new_prs.length > 0 ? (
                 <div className="space-y-2" data-testid="result-pr-list">
-                  <p className="flex items-center gap-2 text-sm font-semibold text-amber-warn"><Trophy className="size-4" /> New personal records</p>
+                  <p className="flex items-center gap-2 text-sm font-semibold text-amber-warn">
+                    <Trophy className="size-4" /> New personal records
+                  </p>
                   {result.new_prs.map((pr) => (
-                    <div key={`${pr.exercise_id}-${pr.kind}`} className="flex items-center justify-between rounded-md border border-amber-warn/30 bg-amber-warn/10 px-3 py-2 text-sm">
+                    <div
+                      key={`${pr.exercise_id}-${pr.kind}`}
+                      className="flex items-center justify-between rounded-md border border-amber-warn/30 bg-amber-warn/10 px-3 py-2 text-sm"
+                    >
                       <span className="font-semibold">{pr.exercise_name}</span>
                       <span className="font-mono text-right">
                         {pr.kind === "weight" ? (
@@ -474,12 +559,125 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground" data-testid="result-no-prs">No new PRs this time — consistency builds them.</p>
+                <p className="text-sm text-muted-foreground" data-testid="result-no-prs">
+                  No new PRs this time — consistency builds them.
+                </p>
+              )}
+
+              {/* ── Template diff suggestion ─────────────────────────── */}
+              {templateDiff && (
+                <div
+                  className="rounded-xl border border-cyan-focus/40 bg-cyan-focus/8 p-4"
+                  data-testid="template-diff-banner"
+                >
+                  <div className="flex items-start gap-2">
+                    <Layers className="mt-0.5 size-4 shrink-0 text-cyan-focus" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-cyan-focus">
+                        Update "{templateDiff.templateName}"?
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Your workout differed from the template. Update it to match what you did today?
+                      </p>
+
+                      {/* Added exercises */}
+                      {templateDiff.added.length > 0 && (
+                        <div className="mt-2.5 space-y-1">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-volt">
+                            + Added today
+                          </p>
+                          {templateDiff.added.map((e) => (
+                            <div key={e.exercise_id} className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                              <span
+                                className="size-1.5 shrink-0 rounded-full"
+                                style={{ background: MUSCLE_COLORS[e.muscle_group] ?? "#94A3B8" }}
+                              />
+                              {e.exercise_name}
+                              <ArrowRight className="size-3 text-volt" />
+                              <span className="text-muted-foreground">add to template</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Removed exercises */}
+                      {templateDiff.removed.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            − Skipped today
+                          </p>
+                          {templateDiff.removed.map((name) => (
+                            <p key={name} className="text-xs text-muted-foreground">
+                              {name} — will be removed from template
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Reorder note */}
+                      {templateDiff.reordered && templateDiff.added.length === 0 && templateDiff.removed.length === 0 && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Exercise order changed — template will be reordered to match today.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Action buttons */}
+                  <div className="mt-3 flex gap-2">
+                    <Button
+                      size="sm"
+                      disabled={updateTemplateM.isPending}
+                      onClick={() => {
+                        if (!result || !sourceTemplateQ.data) return;
+                        // Build the new template exercises from the finished workout
+                        const newExercises = result.workout.exercises.map((e) => {
+                          // Try to preserve target_sets / target_reps from the original template
+                          const existing = sourceTemplateQ.data.exercises.find(
+                            (te) => te.exercise_id === e.exercise_id,
+                          );
+                          const workingSets = e.sets.filter((s) => s.completed && s.set_type !== "W" && (s.reps || s.duration_seconds));
+                          const firstReps = workingSets.find((s) => s.reps)?.reps;
+                          return {
+                            exercise_id: e.exercise_id,
+                            exercise_name: e.exercise_name,
+                            muscle_group: e.muscle_group,
+                            target_sets: existing?.target_sets ?? Math.min(10, Math.max(1, workingSets.length || 3)),
+                            target_reps: existing?.target_reps ?? (firstReps ? String(firstReps) : "8-12"),
+                            rest_seconds: existing?.rest_seconds ?? e.rest_seconds,
+                          };
+                        });
+                        updateTemplateM.mutate({
+                          id: templateDiff.templateId,
+                          body: {
+                            name: sourceTemplateQ.data.name,
+                            notes: sourceTemplateQ.data.notes,
+                            exercises: newExercises,
+                          },
+                        });
+                      }}
+                      className="flex-1"
+                      data-testid="update-template-button"
+                    >
+                      {updateTemplateM.isPending ? "Updating…" : "Update template"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setTemplateDiff(null)}
+                      data-testid="skip-template-update-button"
+                    >
+                      Not now
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           )}
           <DialogFooter>
-            <Button onClick={closeResult} className="w-full" data-testid="finish-result-done-button">Done</Button>
+            <Button onClick={closeResult} className="w-full" data-testid="finish-result-done-button">
+              Done
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
