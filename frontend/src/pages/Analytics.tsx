@@ -59,17 +59,100 @@ function Card({ title, icon: Icon, children, testid, className = "" }: {
 
 // ── Sub-muscle breakdown ──────────────────────────────────────────────────────
 const SUB_MUSCLE_COLORS: Record<string, string> = {
-  "Upper Chest": "#22C55E", "Middle Chest": "#16A34A", "Lower Chest": "#15803D",
-  "Lats": "#06B6D4", "Mid Back": "#0891B2", "Upper Back": "#0E7490",
-  "Lower Back": "#155E75", "Traps": "#164E63",
-  "Front Deltoids": "#F59E0B", "Side Deltoids": "#D97706", "Rear Deltoids": "#B45309",
-  "Quadriceps": "#A3E635", "Hamstrings": "#14B8A6", "Glutes": "#F97316",
-  "Gastrocnemius": "#94A3B8", "Soleus": "#64748B",
-  "Biceps": "#38BDF8", "Biceps Long Head": "#7DD3FC", "Biceps Short Head": "#BAE6FD",
-  "Brachialis": "#0284C7", "Triceps": "#FACC15", "Triceps Long Head": "#FDE047",
-  "Triceps Lateral Head": "#EAB308", "Triceps Medial Head": "#CA8A04",
-  "Rectus Abdominis": "#FF3B30", "Obliques": "#FF6B35",
-  "Transverse Abdominis": "#FF8C69", "Hip Flexors": "#FF6B6B",
+  // Chest
+  "Upper Chest":           "#22C55E",
+  "Middle Chest":          "#16A34A",
+  "Lower Chest":           "#15803D",
+  // Back – lats / teres / rhomboids
+  "Latissimus Dorsi":      "#06B6D4",
+  "Teres Major":           "#0891B2",
+  "Rhomboid Major":        "#0E7490",
+  "Rhomboids":             "#0E7490",
+  // Back – traps / erectors
+  "Upper Trapezius":       "#1E40AF",
+  "Middle Trapezius":      "#1D4ED8",
+  "Lower Trapezius":       "#2563EB",
+  "Erector Spinae":        "#155E75",
+  "Multifidus":            "#164E63",
+  // Legacy back labels (kept for older sessions)
+  "Lats":                  "#06B6D4",
+  "Mid Back":              "#0891B2",
+  "Upper Back":            "#0E7490",
+  "Lower Back":            "#155E75",
+  "Traps":                 "#1E40AF",
+  // Shoulders
+  "Front Deltoids":        "#F59E0B",
+  "Side Deltoids":         "#D97706",
+  "Rear Deltoids":         "#B45309",
+  "Supraspinatus":         "#FCD34D",
+  "Infraspinatus":         "#FBBF24",
+  "Teres Minor":           "#F59E0B",
+  "Subscapularis":         "#D97706",
+  // Biceps / Forearms
+  "Biceps Brachii":        "#38BDF8",
+  "Biceps Long Head":      "#7DD3FC",
+  "Biceps Short Head":     "#BAE6FD",
+  "Brachialis":            "#0284C7",
+  "Brachioradialis":       "#0369A1",
+  "Wrist Flexors":         "#0C4A6E",
+  "Wrist Extensors":       "#075985",
+  "Pronator Teres":        "#0369A1",
+  // Legacy
+  "Biceps":                "#38BDF8",
+  // Triceps
+  "Triceps Long Head":     "#FDE047",
+  "Triceps Lateral Head":  "#EAB308",
+  "Triceps Medial Head":   "#CA8A04",
+  // Legacy
+  "Triceps":               "#FACC15",
+  // Quadriceps
+  "Rectus Femoris":        "#A3E635",
+  "Vastus Lateralis":      "#84CC16",
+  "Vastus Medialis":       "#65A30D",
+  "Vastus Intermedius":    "#4D7C0F",
+  // Legacy
+  "Quadriceps":            "#A3E635",
+  // Hamstrings
+  "Biceps Femoris Long Head":  "#14B8A6",
+  "Biceps Femoris Short Head": "#0D9488",
+  "Semitendinosus":        "#0F766E",
+  "Semimembranosus":       "#115E59",
+  // Legacy
+  "Hamstrings":            "#14B8A6",
+  // Glutes
+  "Gluteus Maximus":       "#F97316",
+  "Gluteus Medius":        "#EA580C",
+  "Gluteus Minimus":       "#C2410C",
+  // Legacy
+  "Glutes":                "#F97316",
+  // Adductors
+  "Adductor Magnus":       "#FB923C",
+  "Adductor Longus":       "#F87171",
+  "Adductor Brevis":       "#FCA5A5",
+  "Gracilis":              "#FECACA",
+  "Pectineus":             "#FEE2E2",
+  // Calves
+  "Gastrocnemius Medial Head":  "#94A3B8",
+  "Gastrocnemius Lateral Head": "#64748B",
+  "Soleus":                "#475569",
+  "Plantaris":             "#334155",
+  // Legacy
+  "Gastrocnemius":         "#94A3B8",
+  // Core
+  "Rectus Abdominis":      "#FF3B30",
+  "External Obliques":     "#FF6B35",
+  "Internal Obliques":     "#FF8C69",
+  "Transverse Abdominis":  "#FFA07A",
+  // Legacy
+  "Obliques":              "#FF6B35",
+  "Hip Flexors":           "#FF6B6B",
+  // Hip Flexors (specific)
+  "Iliopsoas":             "#F43F5E",
+  "Tensor Fasciae Latae":  "#E11D48",
+  "Sartorius":             "#BE123C",
+  // Neck / Traps
+  "Levator Scapulae":      "#7C3AED",
+  "Sternocleidomastoid":   "#6D28D9",
 };
 
 function MuscleBar({ muscle, sets, max, color, credit }: {

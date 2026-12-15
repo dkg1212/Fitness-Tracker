@@ -36,30 +36,77 @@ const MUSCLE_OPTIONS: { group: string; muscles: string[] }[] = [
   },
   {
     group: "Back",
-    muscles: ["Lats", "Mid Back", "Upper Back", "Lower Back", "Traps"],
+    muscles: [
+      "Latissimus Dorsi", "Teres Major",
+      "Upper Trapezius", "Middle Trapezius", "Lower Trapezius",
+      "Rhomboid Major", "Rhomboids",
+      "Erector Spinae", "Multifidus",
+    ],
   },
   {
     group: "Shoulders",
-    muscles: ["Front Deltoids", "Side Deltoids", "Rear Deltoids"],
-  },
-  {
-    group: "Legs",
-    muscles: ["Quadriceps", "Hamstrings", "Glutes", "Gastrocnemius", "Soleus"],
-  },
-  {
-    group: "Arms",
     muscles: [
-      "Biceps", "Biceps Long Head", "Biceps Short Head", "Brachialis", "Brachioradialis",
-      "Triceps", "Triceps Long Head", "Triceps Lateral Head", "Triceps Medial Head",
+      "Front Deltoids", "Side Deltoids", "Rear Deltoids",
+      "Supraspinatus", "Infraspinatus", "Teres Minor", "Subscapularis",
+    ],
+  },
+  {
+    group: "Biceps / Forearms",
+    muscles: [
+      "Biceps Brachii", "Biceps Long Head", "Biceps Short Head",
+      "Brachialis", "Brachioradialis",
+      "Wrist Flexors", "Wrist Extensors", "Pronator Teres",
+    ],
+  },
+  {
+    group: "Triceps",
+    muscles: ["Triceps Long Head", "Triceps Lateral Head", "Triceps Medial Head"],
+  },
+  {
+    group: "Quadriceps",
+    muscles: [
+      "Rectus Femoris", "Vastus Lateralis", "Vastus Medialis", "Vastus Intermedius",
+    ],
+  },
+  {
+    group: "Hamstrings",
+    muscles: [
+      "Biceps Femoris Long Head", "Biceps Femoris Short Head",
+      "Semitendinosus", "Semimembranosus",
+    ],
+  },
+  {
+    group: "Glutes",
+    muscles: ["Gluteus Maximus", "Gluteus Medius", "Gluteus Minimus"],
+  },
+  {
+    group: "Adductors",
+    muscles: ["Adductor Magnus", "Adductor Longus", "Adductor Brevis", "Gracilis", "Pectineus"],
+  },
+  {
+    group: "Calves",
+    muscles: [
+      "Gastrocnemius Medial Head", "Gastrocnemius Lateral Head",
+      "Soleus", "Plantaris",
     ],
   },
   {
     group: "Core",
-    muscles: ["Rectus Abdominis", "Obliques", "Transverse Abdominis", "Hip Flexors"],
+    muscles: [
+      "Rectus Abdominis", "External Obliques", "Internal Obliques",
+      "Transverse Abdominis",
+    ],
   },
   {
-    group: "Other",
-    muscles: ["External Rotators", "Serratus Anterior", "Rhomboids"],
+    group: "Hip Flexors",
+    muscles: ["Iliopsoas", "Tensor Fasciae Latae", "Sartorius"],
+  },
+  {
+    group: "Neck / Traps",
+    muscles: [
+      "Upper Trapezius", "Middle Trapezius", "Lower Trapezius",
+      "Levator Scapulae", "Sternocleidomastoid",
+    ],
   },
 ];
 
