@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@clerk/react";
 import { toast } from "sonner";
 import {
-  CloudOff, CloudUpload, Check, AlertTriangle, MoreHorizontal, Plus, Save, Trash2, Trophy, Flag, History as HistoryIcon,
+  CloudOff, CloudUpload, Check, AlertTriangle, MoreHorizontal, Plus, Save, Trash2, Trophy, Flag, History as HistoryIcon, Bell, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,7 @@ import { apiDelete, apiGet, apiPost, ApiError } from "@/lib/api";
 import type { FinishResult, PreviousSets, Template, TemplateIn, Workout, WorkoutExercise } from "@/lib/types";
 import { clearLocalDraft, useAutosaveWorkout, type SyncState } from "@/lib/useAutosaveWorkout";
 import { useRestTimer } from "@/lib/useRestTimer";
+import { useWorkoutReminder } from "@/lib/useWorkoutReminder";
 import { draftStats, fmtClock, fmtKg, fmtVolume, newWorkoutExercise, toUpdate } from "@/lib/workout";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,10 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
   const { userId } = useAuth();
   const { draft, update, sync, restored, flush, getLatest } = useAutosaveWorkout(initial, userId);
   const { rest, start: startRest, adjust, skip } = useRestTimer();
+  const reminder = useWorkoutReminder(
+    draft.status === "active" ? draft.started_at : null,
+    draft.status === "active",
+  );
   const isEdit = draft.status === "completed";
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -274,6 +279,39 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
         </div>
       )}
 
+      {/* ── Workout duration wrap-up reminder ───────────────────────── */}
+      {!isEdit && reminder.showWrapUpBanner && (
+        <div
+          className="mb-4 flex items-center gap-3 rounded-xl border border-volt/40 bg-volt/10 px-4 py-3 animate-fade-up"
+          data-testid="wrapup-reminder-banner"
+        >
+          <Bell className="size-5 shrink-0 text-volt" />
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-volt">{reminder.wrapUpMessage} — time to wrap up?</p>
+            <p className="text-xs text-muted-foreground">Don't forget to tap Finish to save your session.</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setFinishOpen(true)}
+              className="rounded-lg bg-volt px-3 py-1.5 text-xs font-bold text-volt-ink transition-colors hover:bg-volt/80 active:scale-95"
+              data-testid="wrapup-finish-button"
+            >
+              Finish now
+            </button>
+            <button
+              type="button"
+              onClick={reminder.dismissWrapUp}
+              aria-label="Dismiss reminder"
+              className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:text-foreground active:scale-95"
+              data-testid="wrapup-dismiss-button"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {sync === "conflict" && (
         <div className="mb-4 flex items-start gap-3 rounded-lg border border-amber-warn/70 bg-amber-warn/15 p-3 text-sm" data-testid="conflict-banner">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-warn" />
@@ -317,7 +355,13 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
             onChange={(next) => setExercise(i, next)}
             onRemove={() => update((w) => ({ ...w, exercises: w.exercises.filter((_, j) => j !== i) }))}
             onMove={(dir) => moveExercise(i, dir)}
-            onSetCompleted={(e) => !isEdit && startRest(e.rest_seconds, e.exercise_name)}
+            onSetCompleted={(e) => {
+              if (!isEdit) {
+                startRest(e.rest_seconds, e.exercise_name);
+                reminder.onSetCompleted();
+                reminder.requestPermission();
+              }
+            }}
           />
         ))}
 
