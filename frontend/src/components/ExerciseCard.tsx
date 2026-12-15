@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown, ArrowUp, Check, Clock, Gauge, MoreVertical, Plus,
-  StickyNote, Timer, Trash2, Zap, Target,
+  StickyNote, Timer, Trash2, Zap, Target, TrendingUp, Copy,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -95,6 +95,66 @@ function DurationField({
           {value >= 60 ? fmtClock(value) : `${value}s`}
         </span>
       )}
+    </div>
+  );
+}
+
+// ── Previous session summary strip ───────────────────────────────────────────
+/**
+ * Shows a compact one-line summary of the last session's sets for this
+ * exercise — always visible on all screen sizes (not just desktop).
+ * This is the primary progressive-overload reference.
+ */
+function PreviousSummary({
+  previous,
+  isTimeBased,
+  onCopyAll,
+}: {
+  previous: WorkoutSet[] | undefined;
+  isTimeBased: boolean;
+  onCopyAll: () => void;
+}) {
+  // Only show working sets from the previous session (exclude warm-ups)
+  const workingSets = previous?.filter(
+    (s) => s.completed && s.set_type !== "W" && (s.reps || s.duration_seconds),
+  );
+  if (!workingSets || workingSets.length === 0) return null;
+
+  return (
+    <div className="mx-3 mb-3 flex items-start gap-2 rounded-xl border border-border/60 bg-surface/60 px-3 py-2.5">
+      <TrendingUp className="mt-0.5 size-3.5 shrink-0 text-cyan-focus" />
+      <div className="min-w-0 flex-1">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-focus">
+          Last session
+        </p>
+        <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+          {workingSets.map((s, i) => (
+            <span key={i} className="font-mono text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground">
+                {isTimeBased
+                  ? s.duration_seconds != null ? fmtClock(s.duration_seconds) : "—"
+                  : `${fmtKg(s.weight ?? 0)} kg`}
+              </span>
+              {!isTimeBased && (
+                <span className="text-muted-foreground"> × {s.reps ?? 0}</span>
+              )}
+              {s.rpe != null && (
+                <span className="ml-0.5 text-[10px] text-muted-foreground/60">@{s.rpe}</span>
+              )}
+            </span>
+          ))}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onCopyAll}
+        title="Copy all sets from last session"
+        className="flex shrink-0 items-center gap-1 rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5 font-mono text-[10px] font-semibold text-muted-foreground transition-colors hover:border-volt/50 hover:text-volt active:scale-95"
+        data-testid="copy-previous-button"
+      >
+        <Copy className="size-3" />
+        Copy all
+      </button>
     </div>
   );
 }
@@ -203,10 +263,58 @@ export default function ExerciseCard({
     setAt(si, { reps: Math.max(0, base + delta) });
   };
 
+  /**
+   * Copy all working sets from the previous session into the current sets.
+   * If the previous session had more sets than the current template, extra
+   * sets are added.  Warm-up sets in the previous session are skipped.
+   * This is the main progressive overload helper — one tap to load last
+   * week's weights and reps, then the user can bump as needed.
+   */
+  const copyAllFromPrevious = () => {
+    if (!previous || previous.length === 0) return;
+    // Build a list of previous working sets (skip W type)
+    const prevWorking = previous.filter((s) => s.set_type !== "W");
+    if (prevWorking.length === 0) return;
+    // Map current sets: for each set that isn't a warm-up, copy from prevWorking
+    let prevIdx = 0;
+    const updatedSets = ex.sets.map((s) => {
+      if (s.set_type === "W") return s; // keep warm-up as-is
+      const p = prevWorking[prevIdx];
+      prevIdx++;
+      if (!p) return s;
+      return {
+        ...s,
+        weight: p.weight,
+        reps: p.reps,
+        duration_seconds: p.duration_seconds ?? null,
+        loading_inputs: p.loading_inputs ?? null,
+        weight_note: p.weight_note ?? null,
+        // Don't mark as completed — user still needs to do the set
+      };
+    });
+    // If previous had MORE working sets than current, add the extras
+    while (prevIdx < prevWorking.length) {
+      const p = prevWorking[prevIdx++];
+      updatedSets.push({
+        ...ex.sets[ex.sets.length - 1], // inherit structure from last set
+        uid: Math.random().toString(36).slice(2), // temp uid, hook will update
+        weight: p.weight,
+        reps: p.reps,
+        duration_seconds: p.duration_seconds ?? null,
+        loading_inputs: p.loading_inputs ?? null,
+        weight_note: p.weight_note ?? null,
+        completed: false,
+      });
+    }
+    onChange({ ...ex, sets: updatedSets });
+    toast.success("Last session copied — adjust to beat your previous weights!");
+  };
+
   let workingNo = 0;
   const p = `${index}`;
 
-  // Grid templates
+  // Grid templates — no "Previous" column on mobile (shown in PreviousSummary strip instead)
+  // On desktop (sm+) the previous column is included as a tappable copy button per set.
   const gridCols = isTimeBased
     ? "grid-cols-[40px_1fr_1fr_52px] sm:grid-cols-[40px_90px_1fr_1fr_52px]"
     : "grid-cols-[40px_1fr_1fr_60px_52px] sm:grid-cols-[40px_90px_1fr_1fr_60px_52px]";
@@ -332,6 +440,13 @@ export default function ExerciseCard({
         />
       )}
 
+      {/* ── Previous session summary (always visible, all screen sizes) ── */}
+      <PreviousSummary
+        previous={previous}
+        isTimeBased={isTimeBased}
+        onCopyAll={copyAllFromPrevious}
+      />
+
       {/* ── Column headers ─────────────────────────────────────────────── */}
       <div className={cn("grid items-center gap-2 px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground", gridCols)}>
         <span className="text-center">Set</span>
@@ -354,6 +469,30 @@ export default function ExerciseCard({
 
           return (
             <div key={s.uid}>
+              {/* ── Per-set previous hint (mobile only, active set) ──── */}
+              {isActive && prev && !s.completed && (
+                <div className="mb-1 flex items-center justify-between px-2 sm:hidden">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Last session set {si + 1}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAt(si, {
+                      weight: prev.weight, reps: prev.reps,
+                      duration_seconds: prev.duration_seconds ?? null,
+                      loading_inputs: prev.loading_inputs ?? null,
+                      weight_note: prev.weight_note ?? null,
+                    })}
+                    className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-surface/60 px-2.5 py-1 font-mono text-xs font-semibold text-foreground transition-colors hover:border-volt/50 active:scale-95"
+                    data-testid={`set-row-copy-prev-${id}`}
+                  >
+                    {isTimeBased
+                      ? (prev.duration_seconds != null ? fmtClock(prev.duration_seconds) : "—")
+                      : `${fmtKg(prev.weight ?? 0)} kg × ${prev.reps ?? 0}`}
+                    <Copy className="size-3 text-muted-foreground" />
+                  </button>
+                </div>
+              )}
               <div
                 data-testid={`set-row-${id}`}
                 className={cn(
