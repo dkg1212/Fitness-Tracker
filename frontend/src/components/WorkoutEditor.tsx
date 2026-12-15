@@ -20,6 +20,7 @@ import type { FinishResult, PreviousSets, Template, TemplateIn, Workout, Workout
 import { clearLocalDraft, useAutosaveWorkout, type SyncState } from "@/lib/useAutosaveWorkout";
 import { useRestTimer } from "@/lib/useRestTimer";
 import { useWorkoutReminder } from "@/lib/useWorkoutReminder";
+import { useTemplates } from "@/lib/hooks";
 import { draftStats, fmtClock, fmtKg, fmtVolume, newWorkoutExercise, toUpdate, MUSCLE_COLORS } from "@/lib/workout";
 import { cn } from "@/lib/utils";
 
@@ -106,14 +107,14 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
   const [result, setResult] = useState<FinishResult | null>(null);
   const [templateDiff, setTemplateDiff] = useState<TemplateDiff | null>(null);
 
-  // Fetch the source template so we can diff against it after finishing.
-  // Only fetch if this workout was started from a template.
-  const sourceTemplateQ = useQuery({
-    queryKey: ["template", draft.template_id],
-    queryFn: () => apiGet<Template>(`/templates/${draft.template_id}`),
-    enabled: !!draft.template_id && !isEdit,
-    staleTime: 5 * 60_000,
-  });
+  const templatesQ = useTemplates();
+
+  // Find the source template from the already-cached list (useTemplates fetches
+  // all templates on app load — no extra round-trip needed).
+  const sourceTemplate: Template | null = useMemo(() => {
+    if (!draft.template_id || isEdit) return null;
+    return templatesQ.data?.find((t) => t.id === draft.template_id) ?? null;
+  }, [draft.template_id, isEdit, templatesQ.data]);
 
   const ids = useMemo(() => [...new Set(draft.exercises.map((e) => e.exercise_id))].sort().join(","), [draft.exercises]);
   const prevQ = useQuery({
@@ -166,10 +167,9 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
       setFinishOpen(false);
       setResult(r);
       invalidateAll();
-      // Compute template diff — did the user add/remove exercises vs their template?
-      const srcTemplate = sourceTemplateQ.data;
-      if (srcTemplate && r.workout.template_id === srcTemplate.id) {
-        const diff = computeTemplateDiff(r.workout, srcTemplate);
+      // Compute template diff — did the user add/remove/reorder exercises vs their template?
+      if (sourceTemplate && r.workout.template_id === sourceTemplate.id) {
+        const diff = computeTemplateDiff(r.workout, sourceTemplate);
         setTemplateDiff(diff);
       }
     },
@@ -629,11 +629,9 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
                       size="sm"
                       disabled={updateTemplateM.isPending}
                       onClick={() => {
-                        if (!result || !sourceTemplateQ.data) return;
-                        // Build the new template exercises from the finished workout
+                        if (!result || !sourceTemplate) return;
                         const newExercises = result.workout.exercises.map((e) => {
-                          // Try to preserve target_sets / target_reps from the original template
-                          const existing = sourceTemplateQ.data.exercises.find(
+                          const existing = sourceTemplate.exercises.find(
                             (te) => te.exercise_id === e.exercise_id,
                           );
                           const workingSets = e.sets.filter((s) => s.completed && s.set_type !== "W" && (s.reps || s.duration_seconds));
@@ -650,8 +648,8 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
                         updateTemplateM.mutate({
                           id: templateDiff.templateId,
                           body: {
-                            name: sourceTemplateQ.data.name,
-                            notes: sourceTemplateQ.data.notes,
+                            name: sourceTemplate.name,
+                            notes: sourceTemplate.notes,
                             exercises: newExercises,
                           },
                         });
