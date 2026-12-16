@@ -77,7 +77,7 @@ export default function RestTimer({
     <div
       data-testid="rest-timer"
       className={cn(
-        "fixed inset-x-3 bottom-[88px] z-50 flex items-center gap-3 rounded-xl border bg-[#0F172A]/95 p-3 shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] backdrop-blur-md animate-fade-up lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[380px]",
+        "fixed inset-x-3 bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-50 flex items-center gap-3 rounded-xl border bg-[#0F172A]/95 p-3 shadow-[0_20px_60px_-10px_rgba(0,0,0,0.7)] backdrop-blur-md animate-fade-up lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[380px]",
         done ? "border-volt animate-pulse-ring" : "border-border",
       )}
     >
@@ -107,19 +107,19 @@ export default function RestTimer({
         </p>
         <p className="truncate font-heading text-sm font-bold" data-testid="rest-timer-label">{rest.label}</p>
         <div className="mt-1.5 flex gap-1.5">
-          <button type="button" onClick={() => onAdjust(-15)} data-testid="rest-timer-minus-15s" className="h-8 rounded-md bg-surface-active px-2.5 font-mono text-xs font-semibold transition-colors hover:bg-input">
+          <button type="button" onClick={() => onAdjust(-15)} data-testid="rest-timer-minus-15s" className="h-11 rounded-md bg-surface-active px-3 font-mono text-xs font-semibold transition-colors hover:bg-input active:scale-95">
             −15s
           </button>
-          <button type="button" onClick={() => onAdjust(30)} data-testid="rest-timer-add-30s" className="h-8 rounded-md bg-surface-active px-2.5 font-mono text-xs font-semibold transition-colors hover:bg-input">
+          <button type="button" onClick={() => onAdjust(30)} data-testid="rest-timer-add-30s" className="h-11 rounded-md bg-surface-active px-3 font-mono text-xs font-semibold transition-colors hover:bg-input active:scale-95">
             +30s
           </button>
         </div>
       </div>
       <div className="flex flex-col gap-1.5">
-        <button type="button" onClick={toggleSound} data-testid="rest-timer-sound-toggle" aria-label="Toggle sound" className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground">
+        <button type="button" onClick={toggleSound} data-testid="rest-timer-sound-toggle" aria-label="Toggle sound" className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:text-foreground">
           {sound ? <Bell className="size-4" /> : <BellOff className="size-4" />}
         </button>
-        <button type="button" onClick={onSkip} data-testid="rest-timer-skip" aria-label="Skip rest" className="grid size-9 place-items-center rounded-md bg-amber-warn/15 text-amber-warn transition-colors hover:bg-amber-warn/25">
+        <button type="button" onClick={onSkip} data-testid="rest-timer-skip" aria-label="Skip rest" className="grid size-11 place-items-center rounded-md bg-amber-warn/15 text-amber-warn transition-colors hover:bg-amber-warn/25">
           <SkipForward className="size-4" />
         </button>
       </div>

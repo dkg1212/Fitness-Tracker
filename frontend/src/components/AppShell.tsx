@@ -97,7 +97,7 @@ function MobileAccountSheet({
           <button
             type="button"
             onClick={onClose}
-            className="grid size-9 place-items-center rounded-full text-muted-foreground hover:bg-surface-active hover:text-foreground"
+            className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-surface-active hover:text-foreground"
             aria-label="Close menu"
           >
             <X className="size-5" />
@@ -475,7 +475,7 @@ export default function AppShell() {
           <NavLink
             to="/split"
             data-testid="mobile-split-link"
-            className="grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground"
+            className="grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground"
             aria-label="Split planner"
           >
             <CalendarDays className="size-5" />
@@ -483,7 +483,7 @@ export default function AppShell() {
           <NavLink
             to="/exercises"
             data-testid="mobile-exercises-link"
-            className="grid size-10 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground"
+            className="grid size-11 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground"
             aria-label="Exercise library"
           >
             <Dumbbell className="size-5" />
@@ -535,7 +535,7 @@ export default function AppShell() {
         <Link
           to="/workout/active"
           data-testid="resume-workout-bar"
-          className="fixed inset-x-3 bottom-[80px] z-40 flex items-center justify-between rounded-xl border border-volt/50 bg-[#0F172A]/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-80"
+            className="fixed inset-x-3 bottom-[calc(80px+env(safe-area-inset-bottom,0px))] z-[45] flex items-center justify-between rounded-xl border border-volt/50 bg-[#0F172A]/95 px-4 py-3 shadow-2xl backdrop-blur-md transition-transform duration-150 hover:-translate-y-0.5 active:scale-[0.98] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-80"
         >
           <span className="flex items-center gap-3">
             <span className="size-2.5 animate-pulse-ring rounded-full bg-volt" />

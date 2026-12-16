@@ -359,7 +359,8 @@ function CalendarTab() {
         <button
           type="button"
           onClick={prevMonth}
-          className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground active:scale-95"
+          aria-label="Previous month"
+          className="grid size-11 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground active:scale-95"
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -370,7 +371,8 @@ function CalendarTab() {
           type="button"
           onClick={nextMonth}
           disabled={year === today.getFullYear() && month === today.getMonth() + 1}
-          className="grid size-9 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground active:scale-95 disabled:opacity-30"
+          aria-label="Next month"
+          className="grid size-11 place-items-center rounded-lg border border-border text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground active:scale-95 disabled:opacity-30"
         >
           <ChevronRight className="size-4" />
         </button>
@@ -472,7 +474,7 @@ function CalendarCell({
   const hasWorkouts = day.workouts.length > 0;
 
   const cellCls = cn(
-    "relative flex flex-col items-center justify-center rounded-lg aspect-square text-[11px] sm:text-xs font-semibold transition-all duration-150",
+    "relative flex flex-col items-center justify-center rounded-lg aspect-square min-h-[44px] text-[11px] sm:text-xs font-semibold transition-all duration-150",
     day.status === "done" && "bg-volt/20 text-volt border border-volt/40",
     day.status === "missed" && "bg-crimson/15 text-crimson border border-crimson/30",
     day.status === "today" && "bg-cyan-focus/20 text-cyan-focus border-2 border-cyan-focus",
@@ -640,7 +642,7 @@ function ListTab() {
           type="date"
           value={from}
           onChange={(e) => setFrom(e.target.value)}
-          className="h-10 w-[140px] [color-scheme:dark]"
+          className="h-11 w-[140px] [color-scheme:dark]"
           aria-label="From date"
           data-testid="history-from-date"
         />
@@ -649,7 +651,7 @@ function ListTab() {
           type="date"
           value={to}
           onChange={(e) => setTo(e.target.value)}
-          className="h-10 w-[140px] [color-scheme:dark]"
+          className="h-11 w-[140px] [color-scheme:dark]"
           aria-label="To date"
           data-testid="history-to-date"
         />
@@ -701,7 +703,7 @@ function ListTab() {
                     <div className="flex shrink-0 items-center gap-0.5">
                       <Link
                         to={`/workout/${w.id}`}
-                        className={cn(buttonVariants({ variant: "ghost" }), "h-9 gap-1.5 px-2.5 text-xs sm:h-10 sm:px-3")}
+                        className={cn(buttonVariants({ variant: "ghost" }), "h-11 gap-1.5 px-2.5 text-xs sm:px-3")}
                         aria-label="Edit workout"
                         data-testid={`history-edit-${w.id}`}
                       >
@@ -710,7 +712,7 @@ function ListTab() {
                       </Link>
                       <Button
                         variant="ghost"
-                        className="h-9 gap-1.5 px-2.5 text-xs sm:h-10 sm:px-3"
+                        className="h-11 gap-1.5 px-2.5 text-xs sm:px-3"
                         onClick={() => void downloadWorkout(w)}
                         aria-label="Download workout details"
                         data-testid={`history-download-${w.id}`}
@@ -720,7 +722,7 @@ function ListTab() {
                       </Button>
                       <Button
                         variant="ghost"
-                        className="h-9 gap-1.5 px-2.5 text-xs hover:text-crimson sm:h-10 sm:px-3"
+                        className="h-11 gap-1.5 px-2.5 text-xs hover:text-crimson sm:px-3"
                         onClick={() => setToDelete(w)}
                         aria-label="Delete workout"
                         data-testid={`history-delete-${w.id}`}

@@ -72,11 +72,11 @@ export default function Templates() {
                   <p className="font-mono text-xs text-muted-foreground">{t.exercises.length} exercises · {sets} sets</p>
                 </div>
                 <div className="flex items-center gap-1">
-                  <Button variant="ghost" className="h-10 gap-1.5 px-3 text-xs" onClick={() => openEditor(t)} aria-label="Edit template" data-testid={`template-edit-${t.id}`}>
+                  <Button variant="ghost" className="h-11 gap-1.5 px-3 text-xs" onClick={() => openEditor(t)} aria-label="Edit template" data-testid={`template-edit-${t.id}`}>
                     <Pencil className="size-4" />
                     Edit
                   </Button>
-                  <Button variant="ghost" className="h-10 w-10 px-0 hover:text-crimson" onClick={() => setToDelete(t)} aria-label="Delete template" data-testid={`template-delete-${t.id}`}>
+                  <Button variant="ghost" className="h-11 w-11 px-0 hover:text-crimson" onClick={() => setToDelete(t)} aria-label="Delete template" data-testid={`template-delete-${t.id}`}>
                     <Trash2 className="size-4" />
                   </Button>
                 </div>

@@ -402,7 +402,7 @@ export default function Guide() {
               type="button"
               onClick={() => handleSelect(s.id)}
               className={cn(
-                "flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors",
+                "flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-xs font-semibold transition-colors",
                 active === s.id
                   ? `${s.border} ${s.bg} ${s.color}`
                   : "border-border text-muted-foreground hover:border-input hover:text-foreground",

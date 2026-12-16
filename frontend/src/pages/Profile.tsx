@@ -140,6 +140,7 @@ export default function Profile() {
                 <Input
                   id="profile-weight"
                   type="number"
+                  inputMode="decimal"
                   min="21"
                   max="500"
                   step="0.1"
@@ -158,6 +159,7 @@ export default function Profile() {
                 <Input
                   id="profile-height"
                   type="number"
+                  inputMode="decimal"
                   min="51"
                   max="260"
                   step="0.1"

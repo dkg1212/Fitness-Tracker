@@ -45,12 +45,12 @@ export default function ExercisePicker({
             data-testid="exercise-picker-search-input"
           />
         </div>
-        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+        <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
             onClick={() => setGroup(null)}
             data-testid="exercise-picker-filter-all"
-            className={cn("h-8 shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors", !group ? "border-volt bg-volt/15 text-volt" : "border-border text-muted-foreground")}
+            className={cn("h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors", !group ? "border-volt bg-volt/15 text-volt" : "border-border text-muted-foreground")}
           >
             All
           </button>
@@ -60,7 +60,7 @@ export default function ExercisePicker({
               type="button"
               onClick={() => setGroup(group === g ? null : g)}
               data-testid={`exercise-picker-filter-${slug(g)}`}
-              className={cn("h-8 shrink-0 rounded-full border px-3 text-xs font-semibold transition-colors", group === g ? "border-volt bg-volt/15 text-volt" : "border-border text-muted-foreground")}
+              className={cn("h-11 shrink-0 rounded-full border px-3.5 text-xs font-semibold transition-colors", group === g ? "border-volt bg-volt/15 text-volt" : "border-border text-muted-foreground")}
             >
               {g}
             </button>

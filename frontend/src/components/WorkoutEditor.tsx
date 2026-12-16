@@ -510,7 +510,7 @@ export default function WorkoutEditor({ initial }: { initial: Workout }) {
 
       {/* Result */}
       <Dialog open={!!result} onOpenChange={(o) => !o && closeResult()}>
-        <DialogContent data-testid="finish-result-dialog">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="finish-result-dialog">
           <DialogHeader>
             <DialogTitle className="font-heading text-2xl font-extrabold">Session logged</DialogTitle>
             <DialogDescription>Nice work. Here's the damage.</DialogDescription>

@@ -431,13 +431,13 @@ export default function ExerciseCard({
               type="button"
               onClick={cycleRest}
               data-testid={`exercise-rest-chip-${p}`}
-              className="flex h-8 items-center gap-1 rounded-full border border-border px-3 font-mono text-[11px] font-semibold text-foreground transition-colors hover:border-volt active:scale-95"
+              className="flex h-11 items-center gap-1 rounded-full border border-border px-3 font-mono text-[11px] font-semibold text-foreground transition-colors hover:border-volt active:scale-95"
             >
               <Timer className="size-3 text-volt" /> {fmtClock(ex.rest_seconds)}
             </button>
 
             {isTimeBased ? (
-              <span className="flex h-8 items-center gap-1 rounded-full border border-cyan-focus/30 bg-cyan-focus/8 px-3 font-mono text-[11px] font-semibold text-cyan-focus">
+              <span className="flex h-11 items-center gap-1 rounded-full border border-cyan-focus/30 bg-cyan-focus/8 px-3 font-mono text-[11px] font-semibold text-cyan-focus">
                 <Clock className="size-3" /> time-based
               </span>
             ) : (
@@ -445,7 +445,7 @@ export default function ExerciseCard({
                 type="button"
                 onClick={() => onChange({ ...ex, effort_mode: ex.effort_mode === "rpe" ? "rir" : "rpe" })}
                 data-testid={`exercise-effort-toggle-${p}`}
-                className="flex h-8 items-center gap-1 rounded-full border border-border px-3 font-mono text-[11px] font-semibold uppercase text-foreground transition-colors hover:border-cyan-focus active:scale-95"
+                className="flex h-11 items-center gap-1 rounded-full border border-border px-3 font-mono text-[11px] font-semibold uppercase text-foreground transition-colors hover:border-cyan-focus active:scale-95"
               >
                 <Gauge className="size-3 text-cyan-focus" /> {ex.effort_mode}
               </button>
@@ -545,7 +545,7 @@ export default function ExerciseCard({
                   <button
                     type="button"
                     onClick={() => setAt(si, copyPatch(prev))}
-                    className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-surface/60 px-2.5 py-1 font-mono text-xs font-semibold text-foreground transition-colors hover:border-volt/50 active:scale-95"
+                    className="flex h-11 items-center gap-1.5 rounded-lg border border-border/60 bg-surface/60 px-3 font-mono text-xs font-semibold text-foreground transition-colors hover:border-volt/50 active:scale-95"
                     data-testid={`set-row-copy-prev-${id}`}
                   >
                     {isTimeBased

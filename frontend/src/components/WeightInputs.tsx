@@ -124,7 +124,7 @@ export function ExerciseConfigPanel({ equipment, config, onChange }: ExerciseCon
                 if (!/^\d*\.?\d*$/.test(raw)) return;
                 patch({ bar_weight: raw === "" ? null : parseFloat(raw) || null });
               }}
-              className="h-10 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
+              className="h-11 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
             />
             <span className="text-sm font-medium text-muted-foreground">kg</span>
           </div>
@@ -167,7 +167,7 @@ export function ExerciseConfigPanel({ equipment, config, onChange }: ExerciseCon
                 if (!/^\d*\.?\d*$/.test(raw)) return;
                 patch({ bar_weight: raw === "" ? null : parseFloat(raw) || null });
               }}
-              className="ml-auto h-10 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
+              className="ml-auto h-11 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
             />
             <span className="text-sm font-medium text-muted-foreground">kg</span>
           </div>
@@ -213,7 +213,7 @@ export function ExerciseConfigPanel({ equipment, config, onChange }: ExerciseCon
                 if (!/^\d*\.?\d*$/.test(raw)) return;
                 patch({ bar_weight: raw === "" ? null : parseFloat(raw) || null });
               }}
-              className="ml-auto h-10 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
+              className="ml-auto h-11 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
             />
             <span className="text-sm font-medium text-muted-foreground">kg</span>
           </div>
@@ -265,7 +265,7 @@ export function ExerciseConfigPanel({ equipment, config, onChange }: ExerciseCon
               if (!/^\d*\.?\d*$/.test(raw)) return;
               patch({ bodyweight: raw === "" ? null : parseFloat(raw) || null });
             }}
-            className="ml-auto h-10 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
+            className="ml-auto h-11 w-20 rounded-lg border border-input/70 bg-background/60 text-center font-mono text-base font-bold text-foreground outline-none transition-[border-color] placeholder:text-muted-foreground/50 focus:border-volt focus:ring-2 focus:ring-volt/25"
           />
           <span className="text-sm font-medium text-muted-foreground">kg</span>
         </div>
@@ -478,11 +478,12 @@ export default function SetWeightField({ equipment, config, set, prevSet, onChan
         {!bandKg && (
           <input
             type="text"
+            inputMode="text"
             value={bandLevel}
             onChange={(e) => commit({ band_level: e.target.value || null })}
-            placeholder="Light…"
+            placeholder="Light / Medium…"
             data-testid="set-weight-band-level"
-            className="h-7 w-full rounded-md border border-input/50 bg-background/50 px-2 text-center text-[11px] text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-volt"
+            className="h-11 w-full rounded-xl border border-input/50 bg-background/50 px-2 text-center text-xs font-semibold text-foreground outline-none placeholder:text-muted-foreground/40 focus:border-volt focus:ring-2 focus:ring-volt/25"
           />
         )}
       </div>

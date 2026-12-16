@@ -421,7 +421,7 @@ export default function Analytics() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={s?.muscle_workload} layout="vertical" margin={{ top: 0, right: 36, left: 0, bottom: 0 }}>
                   <XAxis type="number" {...AXIS} tickLine={false} axisLine={false} hide />
-                  <YAxis type="category" dataKey="muscle_group" {...AXIS} tickLine={false} axisLine={false} width={70} />
+                  <YAxis type="category" dataKey="muscle_group" {...AXIS} tickLine={false} axisLine={false} width={56} tick={{ fontSize: 9 }} />
                   <Tooltip {...TOOLTIP_STYLE} cursor={{ fill: "rgba(148,163,184,0.06)" }} formatter={(value: number) => [`${value} sets`, "Working sets"]} />
                   <Bar dataKey="sets" radius={[0, 6, 6, 0]}>
                     <LabelList dataKey="sets" position="right" style={{ fill: "#94A3B8", fontSize: 10, fontFamily: "JetBrains Mono Variable" }} />
@@ -447,7 +447,7 @@ export default function Analytics() {
                 <BarChart data={weekly} margin={{ top: 16, right: 4, left: -8, bottom: 0 }}>
                   <CartesianGrid stroke="#1E293B" vertical={false} />
                   <XAxis dataKey="label" {...AXIS} tickLine={false} />
-                  <YAxis {...AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => fmtVolume(v)} width={40} />
+                  <YAxis {...AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => fmtVolume(v)} width={36} />
                   <Tooltip
                     {...TOOLTIP_STYLE}
                     cursor={{ fill: "rgba(148,163,184,0.06)" }}

@@ -438,10 +438,11 @@ function computeTooltipPos(
   placement: TourStep["placement"],
   vw: number,
   vh: number,
+  tooltipH: number = TOOLTIP_H_EST,
 ): TooltipPos {
   if (placement === "center" || !rect.width) {
     return {
-      top: Math.max(SCREEN_PAD, (vh - TOOLTIP_H_EST) / 2),
+      top: Math.max(SCREEN_PAD, (vh - tooltipH) / 2),
       left: Math.max(SCREEN_PAD, (vw - TOOLTIP_W) / 2),
       arrowSide: null,
     };
@@ -475,18 +476,18 @@ function computeTooltipPos(
 
     if (p === "right") {
       left = rect.left + rect.width + MARGIN;
-      top = rect.top + rect.height / 2 - TOOLTIP_H_EST / 2;
+      top = rect.top + rect.height / 2 - tooltipH / 2;
       arrowSide = "left";
     } else if (p === "left") {
       left = rect.left - TOOLTIP_W - MARGIN;
-      top = rect.top + rect.height / 2 - TOOLTIP_H_EST / 2;
+      top = rect.top + rect.height / 2 - tooltipH / 2;
       arrowSide = "right";
     } else if (p === "bottom") {
       top = rect.top + rect.height + MARGIN;
       left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
       arrowSide = "top";
     } else if (p === "top") {
-      top = rect.top - TOOLTIP_H_EST - MARGIN;
+      top = rect.top - tooltipH - MARGIN;
       left = rect.left + rect.width / 2 - TOOLTIP_W / 2;
       arrowSide = "bottom";
     }
@@ -494,13 +495,13 @@ function computeTooltipPos(
     // Clamp within safe viewport
     const maxLeft = vw - TOOLTIP_W - SCREEN_PAD;
     left = Math.max(SCREEN_PAD, Math.min(left, maxLeft));
-    top = Math.max(SCREEN_PAD, Math.min(top, vh - TOOLTIP_H_EST - SCREEN_PAD));
+    top = Math.max(SCREEN_PAD, Math.min(top, vh - tooltipH - SCREEN_PAD));
 
     // Accept this placement if the tooltip doesn't substantially overlap the target
     const overlapsX =
       left < rect.left + rect.width + 4 && left + TOOLTIP_W > rect.left - 4;
     const overlapsY =
-      top < rect.top + rect.height + 4 && top + TOOLTIP_H_EST > rect.top - 4;
+      top < rect.top + rect.height + 4 && top + tooltipH > rect.top - 4;
 
     if (!overlapsX || !overlapsY) {
       return { top, left, arrowSide };
@@ -509,7 +510,7 @@ function computeTooltipPos(
 
   // Absolute fallback: center
   return {
-    top: Math.max(SCREEN_PAD, (vh - TOOLTIP_H_EST) / 2),
+    top: Math.max(SCREEN_PAD, (vh - tooltipH) / 2),
     left: Math.max(SCREEN_PAD, (vw - TOOLTIP_W) / 2),
     arrowSide: null,
   };
@@ -555,7 +556,7 @@ function SpotlightOverlay({
   borderRadius?: number;
 }) {
   const vw = getViewportWidth();
-  const vh = window.innerHeight; // use full innerHeight for the SVG so it covers browser chrome too
+  const vh = getViewportHeight(); // use visualViewport height so spotlight aligns with actual visible area on iOS Safari
 
   if (!rect || !rect.width) {
     return <div className="pointer-events-none fixed inset-0 z-[9990] bg-black/72" />;
@@ -765,6 +766,8 @@ function StepTooltip({
 }) {
   const [dims, setDims] = useState({ vw: getViewportWidth(), vh: getViewportHeight() });
   const tooltipRef = useRef<HTMLDivElement>(null);
+  // Track actual rendered tooltip height so placement doesn't clip on short viewports
+  const [actualH, setActualH] = useState(TOOLTIP_H_EST);
 
   // Re-read viewport on every render (orientation changes etc.)
   useEffect(() => {
@@ -777,12 +780,22 @@ function StepTooltip({
     };
   }, []);
 
+  // Measure the rendered tooltip height so computeTooltipPos can clamp correctly
+  useLayoutEffect(() => {
+    if (tooltipRef.current) {
+      const h = tooltipRef.current.getBoundingClientRect().height;
+      if (h > 0) setActualH(h);
+    }
+  });
+
   const isFirst = stepIndex === 0;
   const isLast = stepIndex === totalSteps - 1;
   const Icon = step.icon;
 
   const effectiveRect: Rect = targetRect ?? { top: 0, left: 0, width: 0, height: 0 };
-  const pos = computeTooltipPos(effectiveRect, step.placement ?? "auto", dims.vw, dims.vh);
+  // Use actualH (measured after render) so the tooltip doesn't overflow on short viewports
+  const posH = actualH > TOOLTIP_H_EST ? actualH : TOOLTIP_H_EST;
+  const pos = computeTooltipPos(effectiveRect, step.placement ?? "auto", dims.vw, dims.vh, posH);
 
   // Tooltip width: on narrow screens fill the available width minus padding
   const tooltipWidth = Math.min(TOOLTIP_W, dims.vw - SCREEN_PAD * 2);

@@ -29,7 +29,7 @@ function TemplatePreview({ template }: { template: Template }) {
         <Info className="size-3.5" />
       </button>
       {open && (
-        <div className="absolute left-0 top-7 z-50 w-64 rounded-xl border border-border bg-popover p-3 shadow-2xl">
+        <div className="absolute right-0 top-8 z-50 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-popover p-3 shadow-2xl">
           <p className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
             {template.name} · {template.exercises.length} exercise{template.exercises.length !== 1 ? "s" : ""}
           </p>

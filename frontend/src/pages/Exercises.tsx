@@ -508,14 +508,14 @@ function ExerciseCard({
               type="button"
               onClick={() => setExpanded((v) => !v)}
               aria-label={expanded ? "Collapse details" : "Expand details"}
-              className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground active:scale-95 sm:size-10"
+              className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-foreground active:scale-95"
             >
               {expanded ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
             </button>
           )}
           <Link
             to={`/analytics?exercise=${e.id}`}
-            className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-volt active:scale-95 sm:size-10"
+            className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-volt active:scale-95"
             aria-label="View progress"
             data-testid={`exercise-progress-link-${slug(e.name)}`}
           >
@@ -525,7 +525,7 @@ function ExerciseCard({
             <button
               type="button"
               onClick={onEdit}
-              className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-cyan-focus active:scale-95 sm:size-10"
+              className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-cyan-focus active:scale-95"
               aria-label="Edit exercise"
               data-testid={`exercise-edit-${slug(e.name)}`}
             >
@@ -536,7 +536,7 @@ function ExerciseCard({
             <button
               type="button"
               onClick={onDelete}
-              className="grid size-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-crimson active:scale-95 sm:size-10"
+              className="grid size-11 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-active hover:text-crimson active:scale-95"
               aria-label="Delete exercise"
               data-testid={`exercise-delete-${slug(e.name)}`}
             >
